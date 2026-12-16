@@ -6,6 +6,7 @@ This agent polls one configured salon branch, claims durable receipt jobs, print
 1. Apply the database migrations, including 0004 and 0005.
 2. Configure the server environment:
    - `PRINT_AGENT_TOKEN`: a long random secret (same secret as this agent).
+   - `PRINT_AGENT_TENANT_ID`: UUID of the tenant that owns the branch.
    - `PRINT_AGENT_BRANCH_ID`: UUID of the branch this agent serves.
 3. Exempt the agent API paths from browser-session middleware (already included in the repository middleware).
 4. On the Windows PC connected to the printer, install Node.js 20+ and copy `.env.example` to `.env`.
