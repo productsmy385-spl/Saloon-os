@@ -1,17 +1,27 @@
 import { headers } from "next/headers";
 
 export type TenantContext = { tenantSlug: string; host: string };
-const RESERVED = new Set(["www","app","admin","api","localhost"]);
+const RESERVED = new Set(["www","app","admin","api","platform","localhost"]);
 
+/**
+ * Uses the canonical Host header supplied by the hosting platform.
+ * Do not trust arbitrary x-forwarded-host values from browser requests.
+ */
 export async function resolveTenantFromRequest(): Promise<TenantContext | null> {
   const requestHeaders = await headers();
-  const rawHost = requestHeaders.get("x-forwarded-host") ?? requestHeaders.get("host");
-  if (!rawHost) return null;
+  const rawHost = requestHeaders.get("host");
+  if (!rawHost) {
+    const devSlug = process.env.NODE_ENV !== "production" ? process.env.DEV_TENANT_SLUG : undefined;
+    return devSlug ? { tenantSlug: devSlug.toLowerCase(), host: "localhost" } : null;
+  }
   const host = rawHost.split(",")[0].trim().toLowerCase().replace(/:\\d+$/, "");
   const rootDomain = (process.env.ROOT_DOMAIN ?? "saloon.com").toLowerCase();
-  if (host === rootDomain || host.endsWith(".localhost")) return null;
+  if (host === rootDomain || host === "localhost" || host.endsWith(".localhost")) {
+    const devSlug = process.env.NODE_ENV !== "production" ? process.env.DEV_TENANT_SLUG : undefined;
+    return devSlug ? { tenantSlug: devSlug.toLowerCase(), host } : null;
+  }
   if (!host.endsWith("." + rootDomain)) return null;
   const slug = host.slice(0, -(rootDomain.length + 1));
-  if (!slug || slug.includes(".") || RESERVED.has(slug)) return null;
+  if (!slug || slug.includes(".") || !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(slug) || RESERVED.has(slug)) return null;
   return { tenantSlug: slug, host };
 }

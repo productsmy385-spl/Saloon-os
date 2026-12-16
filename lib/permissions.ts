@@ -9,7 +9,17 @@ export const PERMISSIONS = {
 } as const;
 export type Permission = typeof PERMISSIONS[keyof typeof PERMISSIONS];
 export type AuthenticatedMembership = { tenantId: string; userId: string; role: string; permissions: string[] };
+
+const ROLE_DEFAULTS: Record<string, readonly Permission[]> = {
+  owner: Object.values(PERMISSIONS),
+  admin: Object.values(PERMISSIONS),
+  manager: [PERMISSIONS.salonRead,PERMISSIONS.customersRead,PERMISSIONS.customersWrite,PERMISSIONS.appointmentsRead,PERMISSIONS.appointmentsWrite,PERMISSIONS.posRead,PERMISSIONS.posCharge,PERMISSIONS.reportsRead,PERMISSIONS.inventoryManage,PERMISSIONS.printManage],
+  receptionist: [PERMISSIONS.salonRead,PERMISSIONS.customersRead,PERMISSIONS.customersWrite,PERMISSIONS.appointmentsRead,PERMISSIONS.appointmentsWrite,PERMISSIONS.posRead,PERMISSIONS.posCharge,PERMISSIONS.printManage],
+  stylist: [PERMISSIONS.salonRead,PERMISSIONS.customersRead,PERMISSIONS.appointmentsRead,PERMISSIONS.printManage],
+  accountant: [PERMISSIONS.salonRead,PERMISSIONS.posRead,PERMISSIONS.reportsRead,PERMISSIONS.refundsApprove]
+};
+
 export function hasPermission(member: AuthenticatedMembership, permission: Permission): boolean {
-  if (member.role === "owner") return true;
-  return member.permissions.includes(permission);
+  if (member.role === "owner" || member.role === "admin") return true;
+  return member.permissions.includes(permission) || (ROLE_DEFAULTS[member.role] ?? []).includes(permission);
 }
