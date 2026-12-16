@@ -1,4 +1,3 @@
-import "dotenv/config";
 import { hash } from "bcryptjs";
 import { and, eq } from "drizzle-orm";
 import { db } from "../db/client";
