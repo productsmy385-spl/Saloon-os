@@ -1,0 +1,61 @@
+import { NextRequest, NextResponse } from "next/server";
+import { and, desc, eq, ilike, or, sql } from "drizzle-orm";
+import { db } from "@/db/client";
+import { auditLogs, branches, customers } from "@/db/schema";
+import { getTenantAccess } from "@/lib/tenant-access";
+import { hasPermission, PERMISSIONS } from "@/lib/permissions";
+
+export const runtime = "nodejs";
+
+export async function GET(request: NextRequest) {
+  const access = await getTenantAccess();
+  if (!access) return NextResponse.json({error:"Salon access required."},{status:403});
+  if (!hasPermission({tenantId:access.tenant.id,userId:access.user.id,role:access.membership.role,permissions:access.membership.permissions??[]},PERMISSIONS.customersRead)) {
+    return NextResponse.json({error:"You do not have permission to view customers."},{status:403});
+  }
+  const q = (request.nextUrl.searchParams.get("q") ?? "").trim().slice(0,100);
+  const limit = Math.min(Math.max(Number(request.nextUrl.searchParams.get("limit") ?? 50),1),100);
+  const rows = await db.transaction(async tx => {
+    await tx.execute(sql`select set_config('app.tenant_id', ${access.tenant.id}, true)`);
+    return tx.select({
+      id:customers.id, fullName:customers.fullName, phone:customers.phone, email:customers.email,
+      allergyNotes:customers.allergyNotes, preferences:customers.preferences,
+      consentMarketing:customers.consentMarketing, consentPhotos:customers.consentPhotos,
+      createdAt:customers.createdAt, branchId:customers.branchId
+    }).from(customers)
+      .where(and(eq(customers.tenantId,access.tenant.id),q?or(ilike(customers.fullName,`%${q}%`),ilike(customers.phone,`%${q}%`),ilike(customers.email,`%${q}%`)):undefined))
+      .orderBy(desc(customers.createdAt)).limit(limit);
+  });
+  return NextResponse.json({customers:rows});
+}
+
+export async function POST(request: NextRequest) {
+  const access = await getTenantAccess();
+  if (!access) return NextResponse.json({error:"Salon access required."},{status:403});
+  if (!hasPermission({tenantId:access.tenant.id,userId:access.user.id,role:access.membership.role,permissions:access.membership.permissions??[]},PERMISSIONS.customersWrite)) {
+    return NextResponse.json({error:"You do not have permission to add customers."},{status:403});
+  }
+  let body: Record<string,unknown>;
+  try { body = await request.json(); } catch { return NextResponse.json({error:"Invalid JSON body."},{status:400}); }
+  const fullName = typeof body.fullName==="string" ? body.fullName.trim() : "";
+  const phone = typeof body.phone==="string" ? body.phone.trim() : null;
+  const email = typeof body.email==="string" ? body.email.trim().toLowerCase() : null;
+  const allergyNotes = typeof body.allergyNotes==="string" ? body.allergyNotes.trim() : null;
+  if (!fullName || fullName.length>180) return NextResponse.json({error:"Customer name is required (maximum 180 characters)."},{status:400});
+  if (phone && phone.length>30) return NextResponse.json({error:"Phone number is too long."},{status:400});
+  if (email && (email.length>320 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) return NextResponse.json({error:"Enter a valid email address."},{status:400});
+  const branchId = typeof body.branchId==="string" ? body.branchId : null;
+  const branchAllowed = branchId ? access.branches.some(b=>b.id===branchId) : true;
+  if (!branchAllowed) return NextResponse.json({error:"Branch is not available to your account."},{status:403});
+  const result = await db.transaction(async tx => {
+    await tx.execute(sql`select set_config('app.tenant_id', ${access.tenant.id}, true)`);
+    const [created] = await tx.insert(customers).values({
+      tenantId:access.tenant.id, branchId, fullName, phone, email, allergyNotes,
+      consentMarketing:body.consentMarketing===true, consentPhotos:body.consentPhotos===true,
+      preferences:typeof body.preferences==="object" && body.preferences!==null && !Array.isArray(body.preferences) ? body.preferences as Record<string,unknown> : {}
+    }).returning({id:customers.id,fullName:customers.fullName,phone:customers.phone,email:customers.email,createdAt:customers.createdAt});
+    await tx.insert(auditLogs).values({tenantId:access.tenant.id,actorUserId:access.user.id,action:"customer.created",entityType:"customer",entityId:created.id,metadata:{source:"salon_workspace"}});
+    return created;
+  });
+  return NextResponse.json({customer:result},{status:201});
+}
