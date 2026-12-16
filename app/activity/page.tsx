@@ -1,0 +1,2 @@
+import {requireTenantAccess} from "@/lib/tenant-access";
+export default async function Activity(){await requireTenantAccess("audit:read");return <main className="content"><div className="eyebrow">SECURITY & GOVERNANCE</div><h1 style={{fontSize:25,fontWeight:800}}>Activity log</h1><section className="card" style={{padding:20,marginTop:18}}><b>Audit events</b><p className="muted">Tenant audit history view is being connected. Sensitive changes are recorded by supported modules.</p></section></main>}

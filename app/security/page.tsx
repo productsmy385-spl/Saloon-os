@@ -1,0 +1,2 @@
+import Link from "next/link";import {requireTenantAccess} from "@/lib/tenant-access";
+export default async function Security(){await requireTenantAccess("salon:manage");return <main className="content"><div className="eyebrow">ACCESS CONTROL</div><h1 style={{fontSize:25,fontWeight:800}}>Security</h1><section className="card" style={{padding:20,marginTop:18}}><b>Security controls</b><p className="muted">Team roles, tenant isolation and account access controls.</p><Link className="btn" href="/team">Manage team access</Link></section></main>}
