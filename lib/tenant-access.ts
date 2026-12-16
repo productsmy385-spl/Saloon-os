@@ -52,7 +52,9 @@ export async function requireTenantAccess(permission?: Permission) {
   if (!access && signedInUser.platformAdmin) redirect("/platform");
   if (!access) redirect("/login?error=tenant-access");
   const featureByPermission: Partial<Record<Permission, string>> = { "appointments:read":"appointments", "appointments:write":"appointments", "customers:read":"customers", "customers:write":"customers", "services:read":"services", "services:manage":"services", "pos:read":"pointOfSale", "pos:charge":"pointOfSale", "reports:read":"reports", "inventory:manage":"inventory", "website:manage":"publicBooking", "staff:manage":"staff" };
-  const requiredFeature = permission ? featureByPermission[permission] : undefined;\n  if (requiredFeature && !tenantFeatureEnabled(access, requiredFeature)) redirect("/?error=plan-feature");\n  if (permission && !hasPermission({
+  const requiredFeature = permission ? featureByPermission[permission] : undefined;
+  if (requiredFeature && !tenantFeatureEnabled(access, requiredFeature)) redirect("/?error=plan-feature");
+  if (permission && !hasPermission({
     tenantId: access.tenant.id, userId: access.user.id,
     role: access.membership.role, permissions: access.membership.permissions ?? []
   }, permission)) redirect("/?error=forbidden");
