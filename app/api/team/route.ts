@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, count, eq, ne, sql } from "drizzle-orm";
 import { db } from "@/db/client";
 import { auditLogs, branches, memberships, users } from "@/db/schema";
 import { getTenantAccess, tenantFeatureEnabled } from "@/lib/tenant-access";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
+import { tenantLimit } from "@/lib/tenant-access";
 export const runtime = "nodejs";
 async function getAccess() {
   const a = await getTenantAccess();
@@ -30,6 +31,8 @@ export async function POST(req:NextRequest) {
   return db.transaction(async tx=>{
     await tx.execute(sql`select set_config('app.tenant_id', ${a.tenant.id}, true)`);
     if(b.type==="branch"){
+      const cap=tenantLimit(a,"branches");
+      if(cap!==null){const [usage]=await tx.select({value:count()}).from(branches).where(eq(branches.tenantId,a.tenant.id));if(Number(usage?.value??0)>=cap)return NextResponse.json({error:"Your plan allows up to "+cap+" branches. Upgrade your plan to add another branch.",code:"PLAN_LIMIT_EXCEEDED",limit:cap,resource:"branches"},{status:403});}
       const name=String(b.name??"").trim(),code=String(b.code??"").trim().toUpperCase();
       if(!name||!code)return NextResponse.json({error:"Branch name and code are required."},{status:400});
       const [row]=await tx.insert(branches).values({tenantId:a.tenant.id,name,code,phone:b.phone||null}).returning();
@@ -37,6 +40,8 @@ export async function POST(req:NextRequest) {
       return NextResponse.json({branch:row},{status:201});
     }
     if(b.type==="staff"){
+      const cap=tenantLimit(a,"staff");
+      if(cap!==null){const [usage]=await tx.select({value:count()}).from(memberships).where(and(eq(memberships.tenantId,a.tenant.id),ne(memberships.role,"owner")));if(Number(usage?.value??0)>=cap)return NextResponse.json({error:"Your plan allows up to "+cap+" staff members. Upgrade your plan to add another staff member.",code:"PLAN_LIMIT_EXCEEDED",limit:cap,resource:"staff"},{status:403});}
       const fullName=String(b.fullName??"").trim(),email=String(b.email??"").trim().toLowerCase(),role=b.role;
       if(!fullName||!email||!["admin","manager","receptionist","stylist","accountant"].includes(role))return NextResponse.json({error:"Name, email and valid role are required."},{status:400});
       const branchIds=Array.isArray(b.branchIds)?b.branchIds.filter((x:any)=>typeof x==="string"):[];

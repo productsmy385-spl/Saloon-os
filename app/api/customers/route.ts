@@ -31,7 +31,7 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   const access = await getTenantAccess();
-  if (!access) return NextResponse.json({error:"Salon access required."},{status:403});
+  if (!access || !tenantFeatureEnabled(access,"customers")) return NextResponse.json({error:"Customers are not included in the current subscription."},{status:403});
   if (!hasPermission({tenantId:access.tenant.id,userId:access.user.id,role:access.membership.role,permissions:access.membership.permissions??[]},PERMISSIONS.customersWrite)) {
     return NextResponse.json({error:"You do not have permission to add customers."},{status:403});
   }
@@ -49,13 +49,16 @@ export async function POST(request: NextRequest) {
   if (!branchAllowed) return NextResponse.json({error:"Branch is not available to your account."},{status:403});
   const result = await db.transaction(async tx => {
     await tx.execute(sql`select set_config('app.tenant_id', ${access.tenant.id}, true)`);
+    const cap=access.tenant.planId && Number.isInteger(access.tenant.limits.customers) && access.tenant.limits.customers>=0 ? access.tenant.limits.customers : null;
+    if(cap!==null){const [usage]=await tx.select({value:sql<number>`count(*)::int`}).from(customers).where(eq(customers.tenantId,access.tenant.id));if(Number(usage?.value??0)>=cap)return {limitReached:true as const,limit:cap};}
     const [created] = await tx.insert(customers).values({
       tenantId:access.tenant.id, branchId, fullName, phone, email, allergyNotes,
       consentMarketing:body.consentMarketing===true, consentPhotos:body.consentPhotos===true,
       preferences:typeof body.preferences==="object" && body.preferences!==null && !Array.isArray(body.preferences) ? body.preferences as Record<string,unknown> : {}
     }).returning({id:customers.id,fullName:customers.fullName,phone:customers.phone,email:customers.email,createdAt:customers.createdAt});
     await tx.insert(auditLogs).values({tenantId:access.tenant.id,actorUserId:access.user.id,action:"customer.created",entityType:"customer",entityId:created.id,metadata:{source:"salon_workspace"}});
-    return created;
+    return {customer:created};
   });
-  return NextResponse.json({customer:result},{status:201});
+  if ("limitReached" in result) return NextResponse.json({error:"Your plan allows up to "+result.limit+" customers. Upgrade your plan to add another customer.",code:"PLAN_LIMIT_EXCEEDED",limit:result.limit,resource:"customers"},{status:403});
+  return NextResponse.json({customer:result.customer},{status:201});
 }
