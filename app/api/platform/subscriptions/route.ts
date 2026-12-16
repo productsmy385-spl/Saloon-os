@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { and, asc, eq, ilike, sql } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import { db } from "@/db/client";
 import { auditLogs, plans, tenants } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
@@ -54,7 +54,6 @@ export async function POST(request: NextRequest) {
         ? await db.update(plans).set(values).where(eq(plans.id, id)).returning()
         : await db.insert(plans).values(values).returning();
       if (!plan) return NextResponse.json({ error: "Plan not found." }, { status: 404 });
-      await db.insert(auditLogs).values({ actorUserId: user.id, action: id ? "platform.plan.updated" : "platform.plan.created", entityType: "plan", entityId: plan.id, metadata: { code, name } });
       return NextResponse.json({ plan });
     } catch (error) {
       const message = error instanceof Error && error.message.includes("unique") ? "That plan code is already in use." : "Unable to save the plan.";
@@ -84,7 +83,10 @@ export async function POST(request: NextRequest) {
       currentPeriodEnd: status === "active" ? periodEnd : tenant.currentPeriodEnd,
       trialEndsAt, cancelledAt: status === "cancelled" ? now : null, updatedAt: now
     }).where(eq(tenants.id, tenantId)).returning();
-    await db.insert(auditLogs).values({ tenantId, actorUserId: user.id, action: "platform.subscription.updated", entityType: "tenant_subscription", entityId: tenantId, metadata: { planId, planCode: plan.code, billing, status } });
+    await db.transaction(async tx => {
+      await tx.execute(sql`select set_config(app.tenant_id, ${tenantId}, true)`);
+      await tx.insert(auditLogs).values({ tenantId, actorUserId: user.id, action: "platform.subscription.updated", entityType: "tenant_subscription", entityId: tenantId, metadata: { planId, planCode: plan.code, billing, status } });
+    });
     return NextResponse.json({ tenant: updated });
   }
 
