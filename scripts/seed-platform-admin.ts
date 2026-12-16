@@ -1,9 +1,23 @@
+import fs from "node:fs";
+import path from "node:path";
 import { hash } from "bcryptjs";
 import { and, eq } from "drizzle-orm";
-import { db } from "../db/client";
 import { branches, memberships, tenants, users } from "../db/schema";
 
+for (const file of [".env.local", ".env"]) {
+  const full = path.join(process.cwd(), file);
+  if (fs.existsSync(full)) {
+    for (const line of fs.readFileSync(full, "utf8").split(/\r?\n/)) {
+      const m = line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)\s*$/);
+      if (m && !(m[1] in process.env)) {
+        process.env[m[1]] = m[2].replace(/^['"]|['"]$/g, "");
+      }
+    }
+  }
+}
+
 async function main() {
+  const { db } = await import("../db/client");
   const email = process.env.SEED_ADMIN_EMAIL?.trim().toLowerCase();
   const password = process.env.SEED_ADMIN_PASSWORD;
   const fullName = process.env.SEED_ADMIN_NAME?.trim() || "Platform Administrator";
