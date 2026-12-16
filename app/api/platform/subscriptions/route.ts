@@ -84,7 +84,7 @@ export async function POST(request: NextRequest) {
       trialEndsAt, cancelledAt: status === "cancelled" ? now : null, updatedAt: now
     }).where(eq(tenants.id, tenantId)).returning();
     await db.transaction(async tx => {
-      await tx.execute(sql`select set_config(app.tenant_id, ${tenantId}, true)`);
+      await tx.execute(sql`select set_config('app.tenant_id', ${tenantId}, true)`);
       await tx.insert(auditLogs).values({ tenantId, actorUserId: user.id, action: "platform.subscription.updated", entityType: "tenant_subscription", entityId: tenantId, metadata: { planId, planCode: plan.code, billing, status } });
     });
     return NextResponse.json({ tenant: updated });
