@@ -1,0 +1,1 @@
+import {requireTenantAccess} from "@/lib/tenant-access";import ServicesWorkspace from "./services-workspace";export default async function Services(){await requireTenantAccess("services:read");return <ServicesWorkspace/>}
