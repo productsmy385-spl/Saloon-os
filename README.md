@@ -1,10 +1,16 @@
-SaloonOS
-========
+# SaloonOS
 
-Initial working UI foundation for an enterprise salon operations platform.
+Enterprise salon operations platform foundation.
 
-Run locally: npm install, then npm run dev.
+## Local development
+1. Install Node.js 20+ and PostgreSQL 16+.
+2. Copy `.env.example` to `.env.local` and set `DATABASE_URL` and `ROOT_DOMAIN`.
+3. Run `npm install`, then `npm run dev`.
 
-Stack: Next.js 15 App Router, React 19, TypeScript, Tailwind CSS 4, Lucide icons.
+## Architecture status
+- Responsive Montserrat-based salon dashboard and shared shell.
+- Drizzle/PostgreSQL schema for platform plans, tenants, branches, users, memberships, CRM, services, appointments, visit history, invoices, print jobs and audit logs.
+- PostgreSQL row-level security policy draft for tenant-owned data.
+- Host-based tenant slug resolver and permission primitives.
 
-Dashboard values are illustrative sample data. Authentication, database persistence, enforced tenant isolation, booking workflows, payment processing and the local print agent are subsequent stages and are not production-ready in this initial commit.
+The dashboard still uses illustrative sample data. Authentication/session issuance, complete tenant-scoped repositories, payment provider integration, website editor, public booking workflows, and the FlowDineOS-derived local print agent are not yet complete. Do not deploy this as a production system until migrations, auth, RLS role grants, security tests and isolation tests are finished.
