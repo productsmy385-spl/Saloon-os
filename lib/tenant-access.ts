@@ -2,7 +2,7 @@ import "server-only";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { db } from "@/db/client";
-import { branches, memberships, tenants } from "@/db/schema";
+import { branches, memberships, plans, tenants } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
 import { resolveTenantFromRequest } from "@/lib/tenant";
 import { hasPermission, type Permission } from "@/lib/permissions";
@@ -12,9 +12,21 @@ export async function getTenantAccess() {
   if (!user) return null;
   const hostTenant = await resolveTenantFromRequest();
   if (!hostTenant) return null;
-  const [tenant] = await db.select({ id: tenants.id, name: tenants.name, slug: tenants.slug, status: tenants.status, timezone: tenants.timezone, currency: tenants.currency })
-    .from(tenants).where(eq(tenants.slug, hostTenant.tenantSlug)).limit(1);
-  if (!tenant || !["trial","active"].includes(tenant.status)) return null;
+  const [row] = await db.select({
+    id: tenants.id, name: tenants.name, slug: tenants.slug, status: tenants.status,
+    timezone: tenants.timezone, currency: tenants.currency, planId: tenants.planId,
+    trialEndsAt: tenants.trialEndsAt, currentPeriodEnd: tenants.currentPeriodEnd,
+    planActive: plans.active, features: plans.features, limits: plans.limits
+  }).from(tenants).leftJoin(plans, eq(tenants.planId, plans.id))
+    .where(eq(tenants.slug, hostTenant.tenantSlug)).limit(1);
+  const now = new Date();
+  if (!row || !["trial","active"].includes(row.status) || (row.planId && row.planActive !== true)) return null;
+  if (row.status === "trial" && row.trialEndsAt && row.trialEndsAt <= now) return null;
+  if (row.status === "active" && row.currentPeriodEnd && row.currentPeriodEnd <= now) return null;
+  const tenant = { id: row.id, name: row.name, slug: row.slug, status: row.status,
+    timezone: row.timezone, currency: row.currency, planId: row.planId,
+    trialEndsAt: row.trialEndsAt, currentPeriodEnd: row.currentPeriodEnd,
+    features: row.features ?? {}, limits: row.limits ?? {} };
   return db.transaction(async tx => {
     await tx.execute(sql`select set_config('app.tenant_id', ${tenant.id}, true)`);
     const [membership] = await tx.select({
@@ -39,7 +51,8 @@ export async function requireTenantAccess(permission?: Permission) {
   const access = await getTenantAccess();
   if (!access && signedInUser.platformAdmin) redirect("/platform");
   if (!access) redirect("/login?error=tenant-access");
-  const featureByPermission: Partial<Record<Permission, string>> = { "appointments:read":"appointments", "appointments:write":"appointments", "customers:read":"customers", "customers:write":"customers", "services:read":"services", "services:manage":"services", "pos:read":"pointOfSale", "pos:charge":"pointOfSale", "reports:read":"reports", "inventory:manage":"inventory", "website:manage":"publicBooking", "staff:manage":"staff" };\n  const requiredFeature = permission ? featureByPermission[permission] : undefined;\n  if (requiredFeature && !tenantFeatureEnabled(access, requiredFeature)) redirect("/?error=plan-feature");\n  if (permission && !hasPermission({
+  const featureByPermission: Partial<Record<Permission, string>> = { "appointments:read":"appointments", "appointments:write":"appointments", "customers:read":"customers", "customers:write":"customers", "services:read":"services", "services:manage":"services", "pos:read":"pointOfSale", "pos:charge":"pointOfSale", "reports:read":"reports", "inventory:manage":"inventory", "website:manage":"publicBooking", "staff:manage":"staff" };
+  const requiredFeature = permission ? featureByPermission[permission] : undefined;\n  if (requiredFeature && !tenantFeatureEnabled(access, requiredFeature)) redirect("/?error=plan-feature");\n  if (permission && !hasPermission({
     tenantId: access.tenant.id, userId: access.user.id,
     role: access.membership.role, permissions: access.membership.permissions ?? []
   }, permission)) redirect("/?error=forbidden");
