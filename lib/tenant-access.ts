@@ -39,7 +39,7 @@ export async function requireTenantAccess(permission?: Permission) {
   const access = await getTenantAccess();
   if (!access && signedInUser.platformAdmin) redirect("/platform");
   if (!access) redirect("/login?error=tenant-access");
-  if (permission && !hasPermission({
+  const featureByPermission: Partial<Record<Permission, string>> = { "appointments:read":"appointments", "appointments:write":"appointments", "customers:read":"customers", "customers:write":"customers", "services:read":"services", "services:manage":"services", "pos:read":"pointOfSale", "pos:charge":"pointOfSale", "reports:read":"reports", "inventory:manage":"inventory", "website:manage":"publicBooking", "staff:manage":"staff" };\n  const requiredFeature = permission ? featureByPermission[permission] : undefined;\n  if (requiredFeature && !tenantFeatureEnabled(access, requiredFeature)) redirect("/?error=plan-feature");\n  if (permission && !hasPermission({
     tenantId: access.tenant.id, userId: access.user.id,
     role: access.membership.role, permissions: access.membership.permissions ?? []
   }, permission)) redirect("/?error=forbidden");
@@ -51,4 +51,14 @@ export async function requirePlatformAdmin() {
   if (!user) redirect("/login");
   if (!user.platformAdmin) redirect("/");
   return user;
+}
+export function tenantFeatureEnabled(access: Awaited<ReturnType<typeof getTenantAccess>>, feature: string): boolean {
+  if (!access) return false;
+  if (!access.tenant.planId) return true;
+  return access.tenant.features[feature] === true;
+}
+export function tenantLimit(access: Awaited<ReturnType<typeof getTenantAccess>>, key: string): number | null {
+  if (!access || !access.tenant.planId) return null;
+  const value = access.tenant.limits[key];
+  return typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : null;
 }
