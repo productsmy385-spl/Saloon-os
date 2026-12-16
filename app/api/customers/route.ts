@@ -2,14 +2,14 @@ import { NextRequest, NextResponse } from "next/server";
 import { and, desc, eq, ilike, or, sql } from "drizzle-orm";
 import { db } from "@/db/client";
 import { auditLogs, branches, customers } from "@/db/schema";
-import { getTenantAccess } from "@/lib/tenant-access";
+import { getTenantAccess, tenantFeatureEnabled } from "@/lib/tenant-access";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 
 export const runtime = "nodejs";
 
 export async function GET(request: NextRequest) {
   const access = await getTenantAccess();
-  if (!access) return NextResponse.json({error:"Salon access required."},{status:403});
+  if (!access || !tenantFeatureEnabled(access,"customers")) return NextResponse.json({error:"Customers are not included in the current subscription."},{status:403});
   if (!hasPermission({tenantId:access.tenant.id,userId:access.user.id,role:access.membership.role,permissions:access.membership.permissions??[]},PERMISSIONS.customersRead)) {
     return NextResponse.json({error:"You do not have permission to view customers."},{status:403});
   }

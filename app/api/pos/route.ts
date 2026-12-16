@@ -3,7 +3,7 @@ import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { db } from "@/db/client";
 import { auditLogs, branches, customers, invoiceItems, invoices, payments, services } from "@/db/schema";
-import { getTenantAccess } from "@/lib/tenant-access";
+import { getTenantAccess, tenantFeatureEnabled } from "@/lib/tenant-access";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 
 export const runtime = "nodejs";
@@ -12,7 +12,7 @@ const money = (n:number) => Math.round((n + Number.EPSILON) * 100) / 100;
 
 export async function GET(request: NextRequest) {
   const a = await getTenantAccess();
-  if (!a || !hasPermission(member(a), PERMISSIONS.posRead)) return NextResponse.json({error:"POS access required."},{status:403});
+  if (!a || !tenantFeatureEnabled(a,"pointOfSale") || !hasPermission(member(a), PERMISSIONS.posRead)) return NextResponse.json({error:"POS access required."},{status:403});
   const limit = Math.min(Math.max(Number(request.nextUrl.searchParams.get("limit") ?? 30),1),100);
   const data = await db.transaction(async tx => {
     await tx.execute(sql`select set_config('app.tenant_id', ${a.tenant.id}, true)`);
@@ -29,7 +29,7 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   const a = await getTenantAccess();
-  if (!a || !hasPermission(member(a), PERMISSIONS.posCharge)) return NextResponse.json({error:"You do not have permission to charge bills."},{status:403});
+  if (!a || !tenantFeatureEnabled(a,"pointOfSale") || !hasPermission(member(a), PERMISSIONS.posCharge)) return NextResponse.json({error:"You do not have permission to charge bills."},{status:403});
   let body:any; try { body=await request.json(); } catch { return NextResponse.json({error:"Invalid JSON body."},{status:400}); }
   const branchId=typeof body.branchId==="string"?body.branchId:"";
   const customerId=typeof body.customerId==="string"&&body.customerId?body.customerId:null;

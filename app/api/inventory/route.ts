@@ -2,10 +2,10 @@ import {NextRequest,NextResponse} from "next/server";
 import {and,desc,eq,ilike,or,sql} from "drizzle-orm";
 import {db} from "@/db/client";
 import {auditLogs,branches,inventoryProducts,inventorySuppliers,stockBalances,stockMovements} from "@/db/schema";
-import {getTenantAccess} from "@/lib/tenant-access";
+import {getTenantAccess,tenantFeatureEnabled} from "@/lib/tenant-access";
 import {hasPermission,PERMISSIONS} from "@/lib/permissions";
 export const runtime="nodejs";
-function can(a:any){return hasPermission({tenantId:a.tenant.id,userId:a.user.id,role:a.membership.role,permissions:a.membership.permissions??[]},PERMISSIONS.inventoryManage)}
+function can(a:any){return tenantFeatureEnabled(a,"inventory")&&hasPermission({tenantId:a.tenant.id,userId:a.user.id,role:a.membership.role,permissions:a.membership.permissions??[]},PERMISSIONS.inventoryManage)}
 export async function GET(req:NextRequest){
  const a=await getTenantAccess();if(!a||!can(a))return NextResponse.json({error:"Inventory access required."},{status:403});
  const q=(req.nextUrl.searchParams.get("q")??"").trim().slice(0,100);

@@ -2,10 +2,10 @@ import { NextRequest,NextResponse } from "next/server";
 import { and,asc,desc,eq,gt,lt,ne,or,sql } from "drizzle-orm";
 import { db } from "@/db/client";
 import { appointments,auditLogs,branches,customers,memberships,services,users } from "@/db/schema";
-import { getTenantAccess } from "@/lib/tenant-access";
+import { getTenantAccess, tenantFeatureEnabled } from "@/lib/tenant-access";
 import { hasPermission,PERMISSIONS } from "@/lib/permissions";
 export const runtime="nodejs";
-function permitted(a:Awaited<ReturnType<typeof getTenantAccess>>,p:typeof PERMISSIONS.appointmentsRead){return !!a&&hasPermission({tenantId:a.tenant.id,userId:a.user.id,role:a.membership.role,permissions:a.membership.permissions??[]},p);}
+function permitted(a:Awaited<ReturnType<typeof getTenantAccess>>,p:typeof PERMISSIONS.appointmentsRead){return !!a&&tenantFeatureEnabled(a,"appointments")&&hasPermission({tenantId:a.tenant.id,userId:a.user.id,role:a.membership.role,permissions:a.membership.permissions??[]},p);}
 export async function GET(req:NextRequest){
  const a=await getTenantAccess();if(!a)return NextResponse.json({error:"Salon access required."},{status:403});
  if(!permitted(a,PERMISSIONS.appointmentsRead))return NextResponse.json({error:"Permission denied."},{status:403});

@@ -2,12 +2,12 @@ import { NextRequest, NextResponse } from "next/server";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { db } from "@/db/client";
 import { auditLogs, branches, memberships, users } from "@/db/schema";
-import { getTenantAccess } from "@/lib/tenant-access";
+import { getTenantAccess, tenantFeatureEnabled } from "@/lib/tenant-access";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 export const runtime = "nodejs";
 async function getAccess() {
   const a = await getTenantAccess();
-  if (!a) return { error: NextResponse.json({error:"Salon access required."},{status:403}) };
+  if (!a || !tenantFeatureEnabled(a,"staff")) return { error: NextResponse.json({error:"Salon access required."},{status:403}) };
   if (!hasPermission({tenantId:a.tenant.id,userId:a.user.id,role:a.membership.role,permissions:a.membership.permissions??[]},PERMISSIONS.staffManage))
     return { error: NextResponse.json({error:"Staff management permission required."},{status:403}) };
   return { a };
