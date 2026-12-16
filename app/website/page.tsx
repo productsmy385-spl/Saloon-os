@@ -1,3 +1,9 @@
-import Link from "next/link"; import { requireTenantAccess } from "@/lib/tenant-access";
-import { Globe,MonitorSmartphone,Palette,Image,ExternalLink,Save } from "lucide-react";
-export default async function Website(){ await requireTenantAccess("website:manage");return <main className="content"><div style={{marginBottom:22}}><div className="eyebrow">DIGITAL STOREFRONT</div><h1 style={{fontSize:25,fontWeight:800,margin:"6px 0"}}>Salon website</h1><span className="muted">Manage your public presence and turn visitors into appointments.</span></div><div className="section"><div className="card" style={{padding:20}}><div style={{display:"flex",justifyContent:"space-between",alignItems:"center"}}><b className="title">Your website</b><span className="pill">Draft preview</span></div><div style={{background:"linear-gradient(135deg,#311c2b,#9c4168)",borderRadius:14,padding:25,color:"white",marginTop:17,minHeight:230,display:"flex",flexDirection:"column",justifyContent:"center"}}><small style={{letterSpacing:".18em"}}>ARIA STUDIO · BEAUTY, REDEFINED</small><h2 style={{fontSize:27,margin:"12px 0"}}>Your style.<br/>Your signature.</h2><p style={{opacity:.8}}>Discover your next look with our expert stylists.</p><Link className="btn" href="/appointments" style={{width:"fit-content",marginTop:12}}>Book an appointment</Link></div><div style={{display:"flex",justifyContent:"space-between",marginTop:14}}><b>aria.saloon.com/in</b><Link className="btn" href="/appointments"><ExternalLink size={14}/> Preview booking flow</Link></div></div><div className="card" style={{padding:20}}><b className="title">Brand settings</b>{[[Palette,"Theme and colours","Choose your salon palette"],[Image,"Gallery and logo","Upload salon photography"],[MonitorSmartphone,"Page sections","Services, team, about and contact"],[Globe,"Domain and SEO","Slug, metadata and discoverability"]].map(([I,a,b])=><div key={a as string} style={{display:"flex",gap:12,padding:"17px 0",borderBottom:"1px solid var(--line)"}}><I size={18} color="#d52d6b"/><span><b>{a as string}</b><small className="muted" style={{display:"block",marginTop:4}}>{b as string}</small></span></div>)}<button className="btn primary" style={{marginTop:15}}><Save size={15}/> Save changes</button></div></div></main>}
+import { requireTenantAccess } from "@/lib/tenant-access";
+import { WebsiteWorkspace } from "./website-workspace";
+
+export const dynamic = "force-dynamic";
+
+export default async function Website() {
+  await requireTenantAccess("website:manage");
+  return <WebsiteWorkspace />;
+}

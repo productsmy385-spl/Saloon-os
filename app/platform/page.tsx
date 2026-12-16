@@ -1,3 +1,9 @@
 import { requirePlatformAdmin } from "@/lib/tenant-access";
 import { PlatformWorkspace } from "./platform-workspace";
-export default async function Platform(){ await requirePlatformAdmin(); return <PlatformWorkspace/>; }
+
+export const dynamic = "force-dynamic";
+
+export default async function PlatformPage() {
+  await requirePlatformAdmin();
+  return <PlatformWorkspace />;
+}

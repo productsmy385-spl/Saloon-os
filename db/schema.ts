@@ -15,7 +15,7 @@ export const customers = pgTable("customers", { id: uuid("id").defaultRandom().p
 export const services = pgTable("services", { id: uuid("id").defaultRandom().primaryKey(), tenantId: uuid("tenant_id").notNull().references(()=>tenants.id), name: varchar("name",{length:150}).notNull(), category: varchar("category",{length:100}), durationMinutes: integer("duration_minutes").notNull(), price: numeric("price",{precision:12,scale:2}).notNull(), active: boolean("active").notNull().default(true), createdAt: timestamp("created_at",{withTimezone:true}).notNull().defaultNow() }, t=>[index("services_tenant_idx").on(t.tenantId)]);
 export const appointments = pgTable("appointments", { id: uuid("id").defaultRandom().primaryKey(), tenantId: uuid("tenant_id").notNull().references(()=>tenants.id), branchId: uuid("branch_id").notNull().references(()=>branches.id), customerId: uuid("customer_id").notNull().references(()=>customers.id), serviceId: uuid("service_id").references(()=>services.id), stylistId: uuid("stylist_id").references(()=>users.id), status: appointmentStatus("status").notNull().default("requested"), startsAt: timestamp("starts_at",{withTimezone:true}).notNull(), endsAt: timestamp("ends_at",{withTimezone:true}).notNull(), source: varchar("source",{length:30}).notNull().default("frontdesk"), notes: text("notes"), createdAt: timestamp("created_at",{withTimezone:true}).notNull().defaultNow() }, t=>[index("appointments_tenant_start_idx").on(t.tenantId,t.startsAt),index("appointments_stylist_start_idx").on(t.stylistId,t.startsAt)]);
 export const serviceVisits = pgTable("service_visits", { id: uuid("id").defaultRandom().primaryKey(), tenantId: uuid("tenant_id").notNull().references(()=>tenants.id), customerId: uuid("customer_id").notNull().references(()=>customers.id), branchId: uuid("branch_id").notNull().references(()=>branches.id), stylistId: uuid("stylist_id").references(()=>users.id), appointmentId: uuid("appointment_id").references(()=>appointments.id), visitAt: timestamp("visit_at",{withTimezone:true}).notNull().defaultNow(), haircutStyle: varchar("haircut_style",{length:180}), hairLength: varchar("hair_length",{length:80}), techniqueNotes: text("technique_notes"), colourBrand: varchar("colour_brand",{length:120}), colourShade: varchar("colour_shade",{length:120}), colourFormula: text("colour_formula"), developer: varchar("developer",{length:80}), processingMinutes: integer("processing_minutes"), productsUsed: jsonb("products_used").$type<Array<{name:string;quantity?:string}>>().notNull().default([]), customerFeedback: text("customer_feedback"), photoKeys: jsonb("photo_keys").$type<string[]>().notNull().default([]), createdAt: timestamp("created_at",{withTimezone:true}).notNull().defaultNow() }, t=>[index("visits_customer_history_idx").on(t.tenantId,t.customerId,t.visitAt)]);
-export const invoices = pgTable("invoices", { id: uuid("id").defaultRandom().primaryKey(), tenantId: uuid("tenant_id").notNull().references(()=>tenants.id), branchId: uuid("branch_id").notNull().references(()=>branches.id), customerId: uuid("customer_id").references(()=>customers.id), invoiceNumber: varchar("invoice_number",{length:40}).notNull(), idempotencyKey: varchar("idempotency_key",{length:160}), status: paymentStatus("status").notNull().default("pending"), subtotal: numeric("subtotal",{precision:12,scale:2}).notNull(), discount: numeric("discount",{precision:12,scale:2}).notNull().default("0"), tax: numeric("tax",{precision:12,scale:2}).notNull().default("0"), total: numeric("total",{precision:12,scale:2}).notNull(), issuedAt: timestamp("issued_at",{withTimezone:true}).notNull().defaultNow() }, t=>[uniqueIndex("invoice_tenant_number_uq").on(t.tenantId,t.invoiceNumber),index("invoice_tenant_issued_idx").on(t.tenantId,t.issuedAt),uniqueIndex("invoice_tenant_idempotency_uq").on(t.tenantId,t.idempotencyKey)]);
+export const invoices = pgTable("invoices", { id: uuid("id").defaultRandom().primaryKey(), tenantId: uuid("tenant_id").notNull().references(()=>tenants.id), branchId: uuid("branch_id").notNull().references(()=>branches.id), customerId: uuid("customer_id").references(()=>customers.id), invoiceNumber: varchar("invoice_number",{length:40}).notNull(), idempotencyKey: varchar("idempotency_key",{length:160}), status: paymentStatus("status").notNull().default("pending"), subtotal: numeric("subtotal",{precision:12,scale:2}).notNull(), discount: numeric("discount",{precision:12,scale:2}).notNull().default("0"), tax: numeric("tax",{precision:12,scale:2}).notNull().default("0"), tip: numeric("tip",{precision:12,scale:2}).notNull().default("0"), total: numeric("total",{precision:12,scale:2}).notNull(), issuedAt: timestamp("issued_at",{withTimezone:true}).notNull().defaultNow() }, t=>[uniqueIndex("invoice_tenant_number_uq").on(t.tenantId,t.invoiceNumber),index("invoice_tenant_issued_idx").on(t.tenantId,t.issuedAt),uniqueIndex("invoice_tenant_idempotency_uq").on(t.tenantId,t.idempotencyKey)]);
 export const invoiceItems = pgTable("invoice_items", { id: uuid("id").defaultRandom().primaryKey(), tenantId: uuid("tenant_id").notNull().references(()=>tenants.id), invoiceId: uuid("invoice_id").notNull().references(()=>invoices.id,{onDelete:"cascade"}), serviceId: uuid("service_id").references(()=>services.id), itemName: varchar("item_name",{length:180}).notNull(), quantity: integer("quantity").notNull(), unitPrice: numeric("unit_price",{precision:12,scale:2}).notNull(), discount: numeric("discount",{precision:12,scale:2}).notNull().default("0"), tax: numeric("tax",{precision:12,scale:2}).notNull().default("0"), lineTotal: numeric("line_total",{precision:12,scale:2}).notNull(), createdAt: timestamp("created_at",{withTimezone:true}).notNull().defaultNow() }, t=>[index("invoice_items_invoice_idx").on(t.tenantId,t.invoiceId)]);
 export const payments = pgTable("payments", { id: uuid("id").defaultRandom().primaryKey(), tenantId: uuid("tenant_id").notNull().references(()=>tenants.id), invoiceId: uuid("invoice_id").notNull().references(()=>invoices.id,{onDelete:"cascade"}), idempotencyKey: varchar("idempotency_key",{length:160}).notNull(), method: varchar("method",{length:30}).notNull(), amount: numeric("amount",{precision:12,scale:2}).notNull(), reference: varchar("reference",{length:180}), status: varchar("status",{length:20}).notNull().default("completed"), paidAt: timestamp("paid_at",{withTimezone:true}).notNull().defaultNow(), createdAt: timestamp("created_at",{withTimezone:true}).notNull().defaultNow() }, t=>[uniqueIndex("payments_tenant_idempotency_uq").on(t.tenantId,t.idempotencyKey),index("payments_invoice_idx").on(t.tenantId,t.invoiceId)]);
 export const printJobs = pgTable("print_jobs", { id: uuid("id").defaultRandom().primaryKey(), tenantId: uuid("tenant_id").notNull().references(()=>tenants.id), branchId: uuid("branch_id").notNull().references(()=>branches.id), idempotencyKey: varchar("idempotency_key",{length:160}).notNull(), printerId: varchar("printer_id",{length:180}), templateKey: varchar("template_key",{length:80}).notNull(), templateVersion: integer("template_version").notNull().default(1), payload: jsonb("payload").$type<Record<string,unknown>>().notNull(), status: printStatus("status").notNull().default("queued"), attempts: integer("attempts").notNull().default(0), claimedAt: timestamp("claimed_at",{withTimezone:true}), completedAt: timestamp("completed_at",{withTimezone:true}), lastError: text("last_error"), createdAt: timestamp("created_at",{withTimezone:true}).notNull().defaultNow() }, t=>[uniqueIndex("print_job_tenant_idempotency_uq").on(t.tenantId,t.idempotencyKey),index("print_job_queue_idx").on(t.tenantId,t.branchId,t.status,t.createdAt)]);
@@ -30,3 +30,100 @@ export const purchaseItems = pgTable("purchase_items",{id:uuid("id").defaultRand
 
 export const expenses = pgTable("expenses",{id:uuid("id").defaultRandom().primaryKey(),tenantId:uuid("tenant_id").notNull().references(()=>tenants.id),branchId:uuid("branch_id").notNull().references(()=>branches.id),category:varchar("category",{length:100}).notNull(),description:varchar("description",{length:240}),amount:numeric("amount",{precision:12,scale:2}).notNull(),spentAt:timestamp("spent_at",{withTimezone:true}).notNull().defaultNow(),createdBy:uuid("created_by").references(()=>users.id),createdAt:timestamp("created_at",{withTimezone:true}).notNull().defaultNow()},t=>[index("expenses_tenant_date_idx").on(t.tenantId,t.spentAt)]);
 export const sessions = pgTable("sessions", { id: uuid("id").defaultRandom().primaryKey(), userId: uuid("user_id").notNull().references(()=>users.id,{onDelete:"cascade"}), tokenHash: varchar("token_hash",{length:64}).notNull().unique(), expiresAt: timestamp("expires_at",{withTimezone:true}).notNull(), createdAt: timestamp("created_at",{withTimezone:true}).notNull().defaultNow(), lastSeenAt: timestamp("last_seen_at",{withTimezone:true}).notNull().defaultNow() }, t=>[index("sessions_user_idx").on(t.userId),index("sessions_expiry_idx").on(t.expiresAt)]);
+
+export const appointmentStatusHistory = pgTable("appointment_status_history", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  tenantId: uuid("tenant_id").notNull().references(()=>tenants.id),
+  appointmentId: uuid("appointment_id").notNull().references(()=>appointments.id,{onDelete:"cascade"}),
+  fromStatus: appointmentStatus("from_status"),
+  toStatus: appointmentStatus("to_status").notNull(),
+  changedBy: uuid("changed_by").references(()=>users.id),
+  notes: text("notes"),
+  createdAt: timestamp("created_at",{withTimezone:true}).notNull().defaultNow()
+}, t=>[index("appt_status_history_appt_idx").on(t.tenantId,t.appointmentId,t.createdAt)]);
+
+export const refunds = pgTable("refunds", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  tenantId: uuid("tenant_id").notNull().references(()=>tenants.id),
+  invoiceId: uuid("invoice_id").notNull().references(()=>invoices.id,{onDelete:"cascade"}),
+  paymentId: uuid("payment_id").references(()=>payments.id),
+  idempotencyKey: varchar("idempotency_key",{length:160}).notNull(),
+  amount: numeric("amount",{precision:12,scale:2}).notNull(),
+  method: varchar("method",{length:30}).notNull(),
+  reason: text("reason"),
+  status: varchar("status",{length:20}).notNull().default("completed"),
+  refundedBy: uuid("refunded_by").references(()=>users.id),
+  refundedAt: timestamp("refunded_at",{withTimezone:true}).notNull().defaultNow(),
+  createdAt: timestamp("created_at",{withTimezone:true}).notNull().defaultNow()
+}, t=>[uniqueIndex("refunds_tenant_idempotency_uq").on(t.tenantId,t.idempotencyKey),index("refunds_invoice_idx").on(t.tenantId,t.invoiceId)]);
+
+export const inventoryBatches = pgTable("inventory_batches", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  tenantId: uuid("tenant_id").notNull().references(()=>tenants.id),
+  branchId: uuid("branch_id").notNull().references(()=>branches.id),
+  productId: uuid("product_id").notNull().references(()=>inventoryProducts.id),
+  purchaseItemId: uuid("purchase_item_id").references(()=>purchaseItems.id),
+  batchNumber: varchar("batch_number",{length:80}).notNull(),
+  quantityReceived: numeric("quantity_received",{precision:12,scale:3}).notNull(),
+  quantityRemaining: numeric("quantity_remaining",{precision:12,scale:3}).notNull(),
+  unitCost: numeric("unit_cost",{precision:12,scale:2}).notNull().default("0"),
+  expiresAt: timestamp("expires_at",{withTimezone:true}),
+  receivedAt: timestamp("received_at",{withTimezone:true}).notNull().defaultNow(),
+  createdAt: timestamp("created_at",{withTimezone:true}).notNull().defaultNow()
+}, t=>[index("inventory_batches_fifo_idx").on(t.tenantId,t.branchId,t.productId,t.receivedAt)]);
+
+export const websiteConfigs = pgTable("website_configs", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  tenantId: uuid("tenant_id").notNull().unique().references(()=>tenants.id,{onDelete:"cascade"}),
+  published: boolean("published").notNull().default(true),
+  tagline: varchar("tagline",{length:160}),
+  headline: varchar("headline",{length:180}),
+  subheadline: varchar("subheadline",{length:320}),
+  aboutText: text("about_text"),
+  primaryColor: varchar("primary_color",{length:20}).notNull().default("#d52d6b"),
+  accentColor: varchar("accent_color",{length:20}).notNull().default("#311c2b"),
+  logoUrl: text("logo_url"),
+  coverImageUrl: text("cover_image_url"),
+  contactPhone: varchar("contact_phone",{length:40}),
+  contactEmail: varchar("contact_email",{length:320}),
+  instagramUrl: text("instagram_url"),
+  seoTitle: varchar("seo_title",{length:160}),
+  seoDescription: varchar("seo_description",{length:320}),
+  updatedAt: timestamp("updated_at",{withTimezone:true}).notNull().defaultNow()
+});
+
+export const printDevices = pgTable("print_devices", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  tenantId: uuid("tenant_id").notNull().references(()=>tenants.id),
+  branchId: uuid("branch_id").notNull().references(()=>branches.id),
+  name: varchar("name",{length:120}).notNull(),
+  printerType: varchar("printer_type",{length:20}).notNull(),
+  connectionTarget: varchar("connection_target",{length:240}).notNull(),
+  status: varchar("status",{length:20}).notNull().default("offline"),
+  lastSeenAt: timestamp("last_seen_at",{withTimezone:true}),
+  createdAt: timestamp("created_at",{withTimezone:true}).notNull().defaultNow()
+}, t=>[index("print_devices_branch_idx").on(t.tenantId,t.branchId)]);
+
+export const notifications = pgTable("notifications", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  tenantId: uuid("tenant_id").notNull().references(()=>tenants.id),
+  userId: uuid("user_id").references(()=>users.id),
+  title: varchar("title",{length:160}).notNull(),
+  message: text("message").notNull(),
+  category: varchar("category",{length:40}).notNull().default("system"),
+  readAt: timestamp("read_at",{withTimezone:true}),
+  createdAt: timestamp("created_at",{withTimezone:true}).notNull().defaultNow()
+}, t=>[index("notifications_tenant_idx").on(t.tenantId,t.createdAt)]);
+
+export const subscriptions = pgTable("subscriptions", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  tenantId: uuid("tenant_id").notNull().references(()=>tenants.id),
+  planId: uuid("plan_id").notNull().references(()=>plans.id),
+  status: tenantStatus("status").notNull().default("trial"),
+  currentPeriodStart: timestamp("current_period_start",{withTimezone:true}).notNull().defaultNow(),
+  currentPeriodEnd: timestamp("current_period_end",{withTimezone:true}),
+  cancelAtPeriodEnd: boolean("cancel_at_period_end").notNull().default(false),
+  externalRef: varchar("external_ref",{length:160}),
+  createdAt: timestamp("created_at",{withTimezone:true}).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at",{withTimezone:true}).notNull().defaultNow()
+}, t=>[index("subscriptions_tenant_idx").on(t.tenantId,t.createdAt)]);

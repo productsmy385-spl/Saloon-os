@@ -1,11 +1,11 @@
 import { NextRequest,NextResponse } from "next/server";
 import { and,asc,desc,eq,gt,lt,ne,or,sql } from "drizzle-orm";
 import { db } from "@/db/client";
-import { appointments,auditLogs,branches,customers,memberships,services,users } from "@/db/schema";
+import { appointments,appointmentStatusHistory,auditLogs,branches,customers,memberships,services,users } from "@/db/schema";
 import { getTenantAccess, tenantFeatureEnabled } from "@/lib/tenant-access";
 import { hasPermission,PERMISSIONS } from "@/lib/permissions";
 export const runtime="nodejs";
-function permitted(a:Awaited<ReturnType<typeof getTenantAccess>>,p:typeof PERMISSIONS.appointmentsRead){return !!a&&tenantFeatureEnabled(a,"appointments")&&hasPermission({tenantId:a.tenant.id,userId:a.user.id,role:a.membership.role,permissions:a.membership.permissions??[]},p);}
+function permitted(a:Awaited<ReturnType<typeof getTenantAccess>>,p:typeof PERMISSIONS.appointmentsRead|typeof PERMISSIONS.appointmentsWrite){return !!a&&tenantFeatureEnabled(a,"appointments")&&hasPermission({tenantId:a.tenant.id,userId:a.user.id,role:a.membership.role,permissions:a.membership.permissions??[]},p);}
 export async function GET(req:NextRequest){
  const a=await getTenantAccess();if(!a)return NextResponse.json({error:"Salon access required."},{status:403});
  if(!permitted(a,PERMISSIONS.appointmentsRead))return NextResponse.json({error:"Permission denied."},{status:403});
@@ -48,6 +48,7 @@ export async function POST(req:NextRequest){
    if(conflict)return {error:"This stylist already has an appointment during that time. Choose another time or stylist."} as const;
   }
   const [created]=await tx.insert(appointments).values({tenantId:a.tenant.id,branchId,customerId,serviceId,stylistId,status:"confirmed",startsAt,endsAt,source:"frontdesk",notes}).returning({id:appointments.id,startsAt:appointments.startsAt,endsAt:appointments.endsAt,status:appointments.status});
+  await tx.insert(appointmentStatusHistory).values({tenantId:a.tenant.id,appointmentId:created.id,fromStatus:null,toStatus:"confirmed",changedBy:a.user.id,notes:"Booked at frontdesk"});
   await tx.insert(auditLogs).values({tenantId:a.tenant.id,actorUserId:a.user.id,action:"appointment.created",entityType:"appointment",entityId:created.id,metadata:{customerId,serviceId,stylistId,branchId}});
   return {appointment:created} as const;
  });
@@ -63,8 +64,13 @@ export async function PATCH(req:NextRequest){
  if(!id||typeof status!=="string"||!allowed.includes(status))return NextResponse.json({error:"A valid appointment and status are required."},{status:400});
  const updated=await db.transaction(async tx=>{
   await tx.execute(sql`select set_config('app.tenant_id',${a.tenant.id},true)`);
-  const [row]=await tx.update(appointments).set({status:status as typeof appointments.$inferInsert.status}).where(and(eq(appointments.id,id),eq(appointments.tenantId,a.tenant.id),a.branches.length?or(...a.branches.map(x=>eq(appointments.branchId,x.id))):undefined)).returning({id:appointments.id,status:appointments.status});
-  if(row)await tx.insert(auditLogs).values({tenantId:a.tenant.id,actorUserId:a.user.id,action:"appointment.status_changed",entityType:"appointment",entityId:id,metadata:{status}});
+  const [existing]=await tx.select({id:appointments.id,status:appointments.status}).from(appointments).where(and(eq(appointments.id,id),eq(appointments.tenantId,a.tenant.id),a.branches.length?or(...a.branches.map(x=>eq(appointments.branchId,x.id))):undefined)).limit(1);
+  if(!existing)return null;
+  const [row]=await tx.update(appointments).set({status:status as typeof appointments.$inferInsert.status}).where(and(eq(appointments.id,id),eq(appointments.tenantId,a.tenant.id))).returning({id:appointments.id,status:appointments.status});
+  if(row){
+   await tx.insert(appointmentStatusHistory).values({tenantId:a.tenant.id,appointmentId:id,fromStatus:existing.status,toStatus:row.status,changedBy:a.user.id});
+   await tx.insert(auditLogs).values({tenantId:a.tenant.id,actorUserId:a.user.id,action:"appointment.status_changed",entityType:"appointment",entityId:id,metadata:{from:existing.status,to:status}});
+  }
   return row;
  });
  if(!updated)return NextResponse.json({error:"Appointment not found."},{status:404});

@@ -1,2 +1,9 @@
-import Link from "next/link";import {requireTenantAccess} from "@/lib/tenant-access";
-export default async function Settings(){await requireTenantAccess("salon:manage");return <main className="content"><div className="eyebrow">WORKSPACE CONFIGURATION</div><h1 style={{fontSize:25,fontWeight:800}}>Salon settings</h1><section className="card" style={{padding:20,marginTop:18}}><b>Business profile</b><p className="muted">Salon profile, branch configuration, regional preferences and subscription settings.</p><Link className="btn" href="/team">Manage team and branches</Link></section></main>}
+import { requireTenantAccess } from "@/lib/tenant-access";
+import { SettingsWorkspace } from "./settings-workspace";
+
+export const dynamic = "force-dynamic";
+
+export default async function Settings() {
+  await requireTenantAccess("salon:manage");
+  return <SettingsWorkspace />;
+}

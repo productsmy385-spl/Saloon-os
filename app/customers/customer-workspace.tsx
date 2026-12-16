@@ -2,7 +2,8 @@
 import {useEffect,useState} from "react";
 import {Plus,Search,Phone,Mail,Download,X,LoaderCircle,Users,History,ChevronRight} from "lucide-react";
 type Customer={id:string;fullName:string;phone:string|null;email:string|null;createdAt:string;branchId:string|null};
-type Branch={id:string;name:string};\ntype Visit={id:string;visitAt:string;branchName:string|null;stylistName:string|null;haircutStyle:string|null;hairLength:string|null;techniqueNotes:string|null;colourBrand:string|null;colourShade:string|null;colourFormula:string|null;developer:string|null;processingMinutes:number|null;productsUsed:{name:string;quantity?:string}[];customerFeedback:string|null};
+type Branch={id:string;name:string};
+type Visit={id:string;visitAt:string;branchName:string|null;stylistName:string|null;haircutStyle:string|null;hairLength:string|null;techniqueNotes:string|null;colourBrand:string|null;colourShade:string|null;colourFormula:string|null;developer:string|null;processingMinutes:number|null;productsUsed:{name:string;quantity?:string}[];customerFeedback:string|null};
 const empty={branchId:"",haircutStyle:"",hairLength:"",techniqueNotes:"",colourBrand:"",colourShade:"",colourFormula:"",developer:"",processingMinutes:"",productsUsed:"",customerFeedback:""};
 export default function CustomerWorkspace({branches}:{branches:Branch[]}){
  const [rows,setRows]=useState<Customer[]>([]),[query,setQuery]=useState(""),[loading,setLoading]=useState(true),[saving,setSaving]=useState(false),[open,setOpen]=useState(false),[error,setError]=useState("");

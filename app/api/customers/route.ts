@@ -62,3 +62,39 @@ export async function POST(request: NextRequest) {
   if ("limitReached" in result) return NextResponse.json({error:"Your plan allows up to "+result.limit+" customers. Upgrade your plan to add another customer.",code:"PLAN_LIMIT_EXCEEDED",limit:result.limit,resource:"customers"},{status:403});
   return NextResponse.json({customer:result.customer},{status:201});
 }
+
+export async function PATCH(request: NextRequest) {
+  const access = await getTenantAccess();
+  if (!access) return NextResponse.json({ error: "Salon access required." }, { status: 403 });
+  if (!hasPermission({ tenantId: access.tenant.id, userId: access.user.id, role: access.membership.role, permissions: access.membership.permissions ?? [] }, PERMISSIONS.customersWrite)) {
+    return NextResponse.json({ error: "You do not have permission to edit customers." }, { status: 403 });
+  }
+  let body: Record<string, unknown>;
+  try { body = await request.json(); } catch { return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 }); }
+  const id = typeof body.id === "string" ? body.id : "";
+  if (!id) return NextResponse.json({ error: "Customer ID is required." }, { status: 400 });
+  const changes: Record<string, unknown> = { updatedAt: new Date() };
+  if (typeof body.fullName === "string" && body.fullName.trim()) changes.fullName = body.fullName.trim().slice(0, 180);
+  if (typeof body.phone === "string" || body.phone === null) changes.phone = body.phone ? String(body.phone).trim().slice(0, 30) : null;
+  if (typeof body.email === "string" || body.email === null) {
+    const email = body.email ? String(body.email).trim().toLowerCase() : null;
+    if (email && (email.length > 320 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) {
+      return NextResponse.json({ error: "Enter a valid email address." }, { status: 400 });
+    }
+    changes.email = email;
+  }
+  if (typeof body.allergyNotes === "string" || body.allergyNotes === null) changes.allergyNotes = body.allergyNotes ? String(body.allergyNotes).trim() : null;
+  if (typeof body.consentMarketing === "boolean") changes.consentMarketing = body.consentMarketing;
+  if (typeof body.consentPhotos === "boolean") changes.consentPhotos = body.consentPhotos;
+
+  const updated = await db.transaction(async (tx) => {
+    await tx.execute(sql`select set_config('app.tenant_id', ${access.tenant.id}, true)`);
+    const [row] = await tx.update(customers).set(changes).where(and(eq(customers.id, id), eq(customers.tenantId, access.tenant.id))).returning();
+    if (row) {
+      await tx.insert(auditLogs).values({ tenantId: access.tenant.id, actorUserId: access.user.id, action: "customer.updated", entityType: "customer", entityId: row.id });
+    }
+    return row;
+  });
+  if (!updated) return NextResponse.json({ error: "Customer not found." }, { status: 404 });
+  return NextResponse.json({ customer: updated });
+}

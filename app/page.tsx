@@ -1,2 +1,233 @@
-import Link from "next/link"; import { ArrowUpRight,CalendarPlus,ChevronRight,Download,MoreHorizontal,Plus,TrendingUp,Users,Wallet } from "lucide-react";
-import { requireTenantAccess } from "@/lib/tenant-access"; const stats=[["Today revenue","₹28,450","+12.8%",Wallet],["Appointments","24","+8.2%",CalendarPlus],["New customers","08","+3.1%",Users],["Average ticket","₹1,185","−2.4%",TrendingUp]]; const rows=[["AR","Ananya Reddy","Haircut · Styling","09:30 AM","Meera","In service"],["RS","Rahul Sharma","Hair colour · Root touch-up","10:15 AM","Karan","Confirmed"],["PN","Priya Nair","Spa · Deep conditioning","11:00 AM","Meera","Confirmed"],["IR","Ishita Rao","Haircut · Layers","11:30 AM","Aarav","Arrived"]]; export default async function Home(){await requireTenantAccess("salon:read");return <main className="content"><div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:12,flexWrap:"wrap",marginBottom:24}}><div><div className="eyebrow">SALON OVERVIEW</div><h1 style={{fontSize:25,letterSpacing:"-.05em",margin:"6px 0",fontWeight:800}}>Your salon at a glance</h1><span className="muted">Here is what is happening at your salon today.</span></div><div style={{display:"flex",gap:8}}><button className="btn"><Download size={15}/> Export</button><Link className="btn primary" href="/appointments"><Plus size={16}/> New appointment</Link></div></div><section style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(190px,1fr))",gap:13}}>{stats.map(([l,v,d,I])=><div className="card stat" key={l as string}><div style={{display:"flex",justifyContent:"space-between",alignItems:"center"}}><span className="muted" style={{fontWeight:700}}>{l as string}</span><span className="brand-icon"><I size={16}/></span></div><div className="value">{v as string}</div><small style={{color:"#258b59",fontWeight:800}}><ArrowUpRight size={12} style={{verticalAlign:"middle"}}/> {d as string}</small><small className="muted" style={{marginLeft:8}}>vs previous period</small></div>)}</section><section className="section"><div className="card" style={{padding:21}}><div style={{display:"flex",justifyContent:"space-between"}}><div><div className="title">Revenue overview</div><small className="muted">Business performance this week</small></div><button className="btn">This week <ChevronRight size={13}/></button></div><div style={{fontSize:28,fontWeight:800,marginTop:19}}>₹1,84,650 <small style={{fontSize:10,color:"#258b59"}}>↑ 14.6%</small></div><div className="chart">{[35,48,40,64,52,74,60,82,68,91,72,100,78,88].map((h,i)=><div className="bar" key={i} style={{height:h+"%"}}/>)}</div><div style={{display:"flex",justifyContent:"space-between",fontSize:9,color:"#a0959e",marginTop:9}}>{["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].map(x=><span key={x}>{x}</span>)}</div></div><div className="card" style={{padding:21}}><div className="title">Today schedule</div><small className="muted">Wednesday · 16 December</small>{[["09:00 AM","Opening and prep","Team checklist"],["12:30 PM","Lunch break","Staff rotation"],["02:00 PM","Peak hours","12 appointments booked"],["07:30 PM","Closing","Cash and daily report"]].map(x=><div key={x[0]} style={{display:"flex",gap:12,marginTop:19}}><small className="muted">{x[0]}</small><span style={{width:8,height:8,borderRadius:8,background:"var(--hot)",marginTop:3}}/><span><b>{x[1]}</b><br/><small className="muted">{x[2]}</small></span></div>)}</div></section><section className="card" style={{padding:"19px 0 3px"}}><div style={{padding:"0 19px 17px",display:"flex",justifyContent:"space-between",alignItems:"center"}}><div><div className="title">Upcoming appointments</div><small className="muted">Your next customers are ready to be welcomed.</small></div><Link className="btn" href="/appointments">View calendar <ChevronRight size={13}/></Link></div><div className="tablewrap"><table><thead><tr>{["CUSTOMER","SERVICE","TIME","STYLIST","STATUS",""].map(x=><th key={x}>{x}</th>)}</tr></thead><tbody>{rows.map(r=><tr key={r[1]}><td><div style={{display:"flex",alignItems:"center",gap:9}}><span className="avatar">{r[0]}</span>{r[1]}</div></td><td>{r[2]}</td><td>{r[3]}</td><td>{r[4]}</td><td><span className="pill">{r[5]}</span></td><td><button className="iconbtn" aria-label="More actions"><MoreHorizontal size={15}/></button></td></tr>)}</tbody></table></div></section><div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(210px,1fr))",gap:13,marginTop:16}}>{[["Customer profiles","Remember each customer style story."],["Service history","Every cut, colour and preference."],["Online booking","Your salon, open around the clock."]].map(x=><div className="card" key={x[0]} style={{padding:18}}><b>{x[0]}</b><p className="muted" style={{fontSize:11}}>{x[1]}</p></div>)}</div></main>}
+import Link from "next/link";
+import { and, asc, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
+import { CalendarPlus, ChevronRight, Plus, TrendingUp, Users, Wallet } from "lucide-react";
+import { db } from "@/db/client";
+import { appointments, customers, invoices, services, users } from "@/db/schema";
+import { requireTenantAccess } from "@/lib/tenant-access";
+
+export const dynamic = "force-dynamic";
+
+function formatMoney(amount: number, currency: string) {
+  try {
+    return new Intl.NumberFormat("en-IN", { style: "currency", currency, maximumFractionDigits: 0 }).format(amount);
+  } catch {
+    return `${currency} ${amount.toFixed(0)}`;
+  }
+}
+
+export default async function Home() {
+  const access = await requireTenantAccess("salon:read");
+  const now = new Date();
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const startOfTomorrow = new Date(startOfToday.getTime() + 86400000);
+  const startOfWeek = new Date(startOfToday.getTime() - 6 * 86400000);
+  const branchIds = access.branches.map((b) => b.id);
+
+  const data = await db.transaction(async (tx) => {
+    await tx.execute(sql`select set_config('app.tenant_id', ${access.tenant.id}, true)`);
+    const branchFilter = (col: typeof invoices.branchId | typeof appointments.branchId) =>
+      branchIds.length ? inArray(col, branchIds) : sql`false`;
+
+    const [todayRev] = await tx
+      .select({
+        total: sql<string>`coalesce(sum(${invoices.total}), 0)::text`,
+        count: sql<number>`count(*)::int`,
+        avg: sql<string>`coalesce(avg(${invoices.total}), 0)::text`,
+      })
+      .from(invoices)
+      .where(and(eq(invoices.tenantId, access.tenant.id), branchFilter(invoices.branchId), gte(invoices.issuedAt, startOfToday), lt(invoices.issuedAt, startOfTomorrow)));
+
+    const [todayApptCount] = await tx
+      .select({ count: sql<number>`count(*)::int` })
+      .from(appointments)
+      .where(and(eq(appointments.tenantId, access.tenant.id), branchFilter(appointments.branchId), gte(appointments.startsAt, startOfToday), lt(appointments.startsAt, startOfTomorrow)));
+
+    const [newCustCount] = await tx
+      .select({ count: sql<number>`count(*)::int` })
+      .from(customers)
+      .where(and(eq(customers.tenantId, access.tenant.id), gte(customers.createdAt, startOfToday)));
+
+    const weeklyRows = await tx
+      .select({
+        day: sql<string>`to_char(date_trunc('day', ${invoices.issuedAt}), 'YYYY-MM-DD')`,
+        total: sql<string>`coalesce(sum(${invoices.total}), 0)::text`,
+      })
+      .from(invoices)
+      .where(and(eq(invoices.tenantId, access.tenant.id), branchFilter(invoices.branchId), gte(invoices.issuedAt, startOfWeek)))
+      .groupBy(sql`date_trunc('day', ${invoices.issuedAt})`)
+      .orderBy(sql`date_trunc('day', ${invoices.issuedAt})`);
+
+    const upcoming = await tx
+      .select({
+        id: appointments.id,
+        startsAt: appointments.startsAt,
+        status: appointments.status,
+        customerName: customers.fullName,
+        serviceName: services.name,
+        stylistName: users.fullName,
+      })
+      .from(appointments)
+      .innerJoin(customers, eq(customers.id, appointments.customerId))
+      .leftJoin(services, eq(services.id, appointments.serviceId))
+      .leftJoin(users, eq(users.id, appointments.stylistId))
+      .where(and(eq(appointments.tenantId, access.tenant.id), branchFilter(appointments.branchId), gte(appointments.startsAt, startOfToday)))
+      .orderBy(asc(appointments.startsAt))
+      .limit(8);
+
+    return {
+      todayRevenue: Number(todayRev?.total ?? 0),
+      todayInvoiceCount: todayRev?.count ?? 0,
+      avgTicket: Number(todayRev?.avg ?? 0),
+      todayAppointments: todayApptCount?.count ?? 0,
+      newCustomersToday: newCustCount?.count ?? 0,
+      weeklyRows,
+      upcoming,
+    };
+  });
+
+  const weeklyMap = new Map(data.weeklyRows.map((r) => [r.day, Number(r.total)]));
+  const last7Days = Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(startOfWeek.getTime() + i * 86400000);
+    const key = d.toISOString().slice(0, 10);
+    return {
+      label: d.toLocaleDateString("en-US", { weekday: "short" }),
+      amount: weeklyMap.get(key) ?? 0,
+    };
+  });
+  const maxWeekly = Math.max(...last7Days.map((d) => d.amount), 1);
+  const weeklyTotal = last7Days.reduce((sum, d) => sum + d.amount, 0);
+
+  const stats = [
+    { label: "Today revenue", value: formatMoney(data.todayRevenue, access.tenant.currency), sub: `${data.todayInvoiceCount} invoices today`, icon: Wallet },
+    { label: "Appointments today", value: String(data.todayAppointments), sub: `${data.upcoming.length} upcoming`, icon: CalendarPlus },
+    { label: "New customers today", value: String(data.newCustomersToday), sub: "CRM records", icon: Users },
+    { label: "Average ticket", value: formatMoney(data.avgTicket, access.tenant.currency), sub: "Today's average", icon: TrendingUp },
+  ];
+
+  return (
+    <main className="content">
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap", marginBottom: 24 }}>
+        <div>
+          <div className="eyebrow">SALON OVERVIEW · {access.tenant.name.toUpperCase()}</div>
+          <h1 style={{ fontSize: 25, letterSpacing: "-.05em", margin: "6px 0", fontWeight: 800 }}>Your salon at a glance</h1>
+          <span className="muted">Live metrics from your PostgreSQL workspace.</span>
+        </div>
+        <div style={{ display: "flex", gap: 8 }}>
+          <Link className="btn" href="/reports">Reports <ChevronRight size={14} /></Link>
+          <Link className="btn primary" href="/appointments"><Plus size={16} /> New appointment</Link>
+        </div>
+      </div>
+
+      <section style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(190px,1fr))", gap: 13 }}>
+        {stats.map((s) => {
+          const Icon = s.icon;
+          return (
+            <div className="card stat" key={s.label}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <span className="muted" style={{ fontWeight: 700 }}>{s.label}</span>
+                <span className="brand-icon"><Icon size={16} /></span>
+              </div>
+              <div className="value">{s.value}</div>
+              <small className="muted">{s.sub}</small>
+            </div>
+          );
+        })}
+      </section>
+
+      <section className="section">
+        <div className="card" style={{ padding: 21 }}>
+          <div style={{ display: "flex", justifyContent: "space-between" }}>
+            <div>
+              <div className="title">Revenue overview (7 days)</div>
+              <small className="muted">Calculated from issued invoices</small>
+            </div>
+            <Link className="btn" href="/reports">Full report <ChevronRight size={13} /></Link>
+          </div>
+          <div style={{ fontSize: 28, fontWeight: 800, marginTop: 19 }}>
+            {formatMoney(weeklyTotal, access.tenant.currency)}
+          </div>
+          <div className="chart">
+            {last7Days.map((d) => (
+              <div
+                className="bar"
+                key={d.label}
+                title={`${d.label}: ${formatMoney(d.amount, access.tenant.currency)}`}
+                style={{ height: `${Math.max(8, Math.round((d.amount / maxWeekly) * 100))}%` }}
+              />
+            ))}
+          </div>
+          <div style={{ display: "flex", justifyContent: "space-between", fontSize: 9, color: "#a0959e", marginTop: 9 }}>
+            {last7Days.map((d) => (
+              <span key={d.label}>{d.label}</span>
+            ))}
+          </div>
+        </div>
+
+        <div className="card" style={{ padding: 21 }}>
+          <div className="title">Active branches</div>
+          <small className="muted">{access.branches.length} branch(es) available</small>
+          {access.branches.length === 0 ? (
+            <p className="muted" style={{ marginTop: 16 }}>No branches configured yet.</p>
+          ) : (
+            access.branches.map((b) => (
+              <div key={b.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 16, paddingBottom: 12, borderBottom: "1px solid var(--line)" }}>
+                <div>
+                  <b>{b.name}</b>
+                  <br />
+                  <small className="muted">Code: {b.code}</small>
+                </div>
+                <span className="pill">Active</span>
+              </div>
+            ))
+          )}
+        </div>
+      </section>
+
+      <section className="card" style={{ padding: "19px 0 3px" }}>
+        <div style={{ padding: "0 19px 17px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <div>
+            <div className="title">Upcoming appointments</div>
+            <small className="muted">Next scheduled visits across your branches.</small>
+          </div>
+          <Link className="btn" href="/appointments">View calendar <ChevronRight size={13} /></Link>
+        </div>
+        {data.upcoming.length === 0 ? (
+          <div style={{ padding: "24px 19px", textAlign: "center" }}>
+            <p className="muted">No upcoming appointments scheduled yet.</p>
+            <Link className="btn primary" href="/appointments" style={{ marginTop: 8 }}>Book first appointment</Link>
+          </div>
+        ) : (
+          <div className="tablewrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>CUSTOMER</th>
+                  <th>SERVICE</th>
+                  <th>TIME</th>
+                  <th>STYLIST</th>
+                  <th>STATUS</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.upcoming.map((r) => (
+                  <tr key={r.id}>
+                    <td>
+                      <div style={{ display: "flex", alignItems: "center", gap: 9 }}>
+                        <span className="avatar">{r.customerName.charAt(0).toUpperCase()}</span>
+                        {r.customerName}
+                      </div>
+                    </td>
+                    <td>{r.serviceName ?? "General"}</td>
+                    <td>{new Date(r.startsAt).toLocaleString("en-IN", { dateStyle: "short", timeStyle: "short" })}</td>
+                    <td>{r.stylistName ?? "Unassigned"}</td>
+                    <td><span className="pill">{r.status}</span></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+    </main>
+  );
+}
