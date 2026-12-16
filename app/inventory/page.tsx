@@ -1,2 +1,2 @@
-import Link from "next/link";import {requireTenantAccess} from "@/lib/tenant-access";
-export default async function Inventory(){await requireTenantAccess("inventory:manage");return <main className="content"><div className="eyebrow">STOCK CONTROL</div><h1 style={{fontSize:25,fontWeight:800}}>Inventory</h1><p className="muted">Inventory tracking is being connected to the salon database.</p><section className="card" style={{padding:20,marginTop:18}}><b>Inventory workspace</b><p className="muted">Product catalogue, stock movements, suppliers and purchase orders will appear here.</p><Link className="btn" href="/services">Manage service catalogue</Link></section></main>}
+import {requireTenantAccess} from "@/lib/tenant-access";import InventoryWorkspace from "./inventory-workspace";
+export default async function Inventory(){const access=await requireTenantAccess("inventory:manage");return <main className="content"><InventoryWorkspace branches={access.branches}/></main>}
